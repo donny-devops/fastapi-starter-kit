@@ -15,10 +15,11 @@ class SlidingWindowLimiter:
 
     def allow(self, key: str) -> tuple[bool, int]:
         """Return (allowed, remaining). remaining is after this attempt."""
+        client = (key or "").strip()[:256] or "anonymous"
         now = time.monotonic()
         window_start = now - 60.0
         with self._lock:
-            bucket = self._hits[key]
+            bucket = self._hits[client]
             while bucket and bucket[0] < window_start:
                 bucket.popleft()
             if len(bucket) >= self.limit_per_minute:
@@ -32,6 +33,8 @@ class SlidingWindowLimiter:
             self._hits.clear()
 
     def configure(self, limit_per_minute: int) -> None:
+        if limit_per_minute <= 0:
+            raise ValueError("limit_per_minute must be greater than 0")
         with self._lock:
             self.limit_per_minute = limit_per_minute
             self._hits.clear()
