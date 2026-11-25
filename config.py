@@ -5,14 +5,37 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+
+def _positive_int(name: str, default: str) -> int:
+    raw = os.getenv(name, default)
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise SystemExit(f"{name} must be an integer, got {raw!r}") from exc
+    if value <= 0:
+        raise SystemExit(f"{name} must be greater than 0, got {value}")
+    return value
+
+
+def _positive_float(name: str, default: str) -> float:
+    raw = os.getenv(name, default)
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise SystemExit(f"{name} must be a number, got {raw!r}") from exc
+    if value <= 0:
+        raise SystemExit(f"{name} must be greater than 0, got {value}")
+    return value
+
+
 # Prefer SQLITE_PATH; DATABASE_URL remains accepted for existing .env files.
 SQLITE_PATH: str = os.getenv("SQLITE_PATH") or os.getenv(
     "DATABASE_URL",
     "./app.db",
 )
-RATE_LIMIT_PER_MINUTE: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "50000"))
-L1_CACHE_MAXSIZE: int = int(os.getenv("L1_CACHE_MAXSIZE", "4096"))
-L1_CACHE_TTL_SECONDS: float = float(os.getenv("L1_CACHE_TTL_SECONDS", "30"))
+RATE_LIMIT_PER_MINUTE: int = _positive_int("RATE_LIMIT_PER_MINUTE", "50000")
+L1_CACHE_MAXSIZE: int = _positive_int("L1_CACHE_MAXSIZE", "4096")
+L1_CACHE_TTL_SECONDS: float = _positive_float("L1_CACHE_TTL_SECONDS", "30")
 ALLOWED_ORIGINS: list[str] = [
     origin.strip()
     for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",")
