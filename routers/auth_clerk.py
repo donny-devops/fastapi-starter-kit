@@ -36,13 +36,38 @@ def extract_clerk_token(
     )
 
 
+def _allow_unsigned_test_tokens() -> bool:
+    """Unsigned test tokens are an auth bypass unless a test explicitly opts in."""
+    flag = os.environ.get("CLERK_ALLOW_TEST_TOKENS", "").strip().lower()
+    return flag in {"1", "true", "yes"}
+
+
+def _unsigned_test_user_id(token: str) -> str | None:
+    if not _allow_unsigned_test_tokens():
+        return None
+    if token.startswith("clerk_test_"):
+        user_id = token.removeprefix("clerk_test_")
+    elif token.startswith("mock_token_"):
+        user_id = token.removeprefix("mock_token_")
+    elif token.startswith("user_"):
+        user_id = token
+    else:
+        return None
+    user_id = user_id.strip()
+    if not user_id:
+        return None
+    return user_id
+
+
 def verify_clerk_session(
     token: str = Depends(extract_clerk_token),
     db: Session = Depends(get_session),
 ) -> ClerkUser:
-    """
-    Verify Clerk session token and resolve to synchronized local ClerkUser model.
-    Supports development and E2E testing tokens (format: clerk_test_<user_id> or user_<id>).
+    """Resolve a synchronized ClerkUser from an explicit test token.
+
+    ``user_*``, ``clerk_test_*``, and ``mock_token_*`` values are not signed.
+    Accepting them unconditionally is an authentication bypass. They are
+    honored only when CLERK_ALLOW_TEST_TOKENS is set for local tests.
     """
     if not token or len(token) < 5:
         raise HTTPException(
@@ -51,15 +76,8 @@ def verify_clerk_session(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Resolve user ID from test token, claims, or raw user ID token format
-    if token.startswith("clerk_test_"):
-        user_id = token.removeprefix("clerk_test_")
-    elif token.startswith("user_"):
-        user_id = token
-    elif token.startswith("mock_token_"):
-        user_id = token.removeprefix("mock_token_")
-    else:
-        # In mock / test environments, invalid format triggers 401
+    user_id = _unsigned_test_user_id(token)
+    if not user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Unsupported or expired Clerk session token",

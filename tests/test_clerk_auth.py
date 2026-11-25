@@ -19,6 +19,11 @@ def clean_users():
     session.close()
 
 
+@pytest.fixture(autouse=True)
+def allow_clerk_test_tokens(monkeypatch):
+    monkeypatch.setenv("CLERK_ALLOW_TEST_TOKENS", "true")
+
+
 @pytest.mark.asyncio
 async def test_clerk_config(client: AsyncClient):
     resp = await client.get("/auth/clerk/config")
@@ -41,6 +46,36 @@ async def test_clerk_me_invalid_token_format(client: AsyncClient):
     resp = await client.get("/auth/clerk/me", headers={"Authorization": "Bearer bad"})
     assert resp.status_code == 401
     assert "Invalid Clerk session token" in resp.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_unsigned_clerk_token_rejected_without_test_mode(
+    client: AsyncClient, monkeypatch
+):
+    monkeypatch.delenv("CLERK_ALLOW_TEST_TOKENS", raising=False)
+    session = SessionLocal()
+    user = ClerkUser(
+        id="user_2clerk_alice",
+        email="alice-bypass@clerk.dev",
+        name="Alice",
+        is_active=True,
+    )
+    session.add(user)
+    session.commit()
+    session.close()
+
+    resp = await client.get(
+        "/auth/clerk/me",
+        headers={"Authorization": "Bearer user_2clerk_alice"},
+    )
+    assert resp.status_code == 401
+    assert "Unsupported or expired" in resp.json()["detail"]
+
+    cookie_resp = await client.get(
+        "/auth/clerk/me",
+        cookies={"__session": "clerk_test_user_2clerk_alice"},
+    )
+    assert cookie_resp.status_code == 401
 
 
 @pytest.mark.asyncio
