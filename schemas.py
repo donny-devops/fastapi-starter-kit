@@ -33,16 +33,16 @@ class UserResponse(UserBase):
 
 class ItemBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=256)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=4000)
 
 
 class ItemCreate(ItemBase):
-    owner_id: int
+    owner_id: int = Field(..., gt=0)
 
 
 class ItemUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=256)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=4000)
 
 
 class ItemResponse(ItemBase):
