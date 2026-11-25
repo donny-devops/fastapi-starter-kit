@@ -45,10 +45,14 @@ app.add_middleware(
     https_only=False,
 )
 
+_wildcard_origin = "*" in ALLOWED_ORIGINS
+if _wildcard_origin:
+    logger.warning("ALLOWED_ORIGINS contains '*'; credentials are disabled")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
+    allow_credentials=not _wildcard_origin,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -56,7 +60,7 @@ app.add_middleware(
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    logger.exception("Unhandled error on %s %s", request.method, request.url)
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=500,
         content={"detail": "Internal server error"},
