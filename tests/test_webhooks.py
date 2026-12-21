@@ -1,4 +1,6 @@
 import base64
+import hashlib
+import hmac
 import json
 import time
 from datetime import datetime, timezone
@@ -169,3 +171,32 @@ async def test_clerk_webhook_unhandled_event(client: AsyncClient):
     assert resp.status_code == 200
     assert resp.json()["received"] is True
     assert resp.json()["event_type"] == "session.created"
+
+
+@pytest.mark.asyncio
+async def test_clerk_webhook_fails_closed_without_signing_secret(
+    client: AsyncClient, monkeypatch
+):
+    monkeypatch.setattr(webhooks_router, "CLERK_WEBHOOK_SIGNING_SECRET", "")
+    payload = {"type": "user.created", "data": {"id": "user_no_secret"}}
+    raw_body, headers = sign_payload(payload)
+
+    resp = await client.post("/api/webhooks/clerk", content=raw_body, headers=headers)
+    assert resp.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_internal_signature_ignored_without_service_secret(
+    client: AsyncClient, monkeypatch
+):
+    monkeypatch.setattr(webhooks_router, "INTERNAL_SERVICE_SECRET", "")
+    raw_body = json.dumps({"type": "user.created", "data": {"id": "user_forged"}})
+    forged = hmac.new(b"", raw_body.encode(), hashlib.sha256).hexdigest()
+
+    resp = await client.post(
+        "/api/webhooks/clerk",
+        content=raw_body,
+        headers={"x-service-signature": f"sha256={forged}"},
+    )
+    assert resp.status_code == 400
+    assert "Missing Svix headers" in resp.json()["detail"]

@@ -165,15 +165,25 @@ To wipe the database volume:
 docker compose down -v
 ```
 
-**Healthcheck** — Docker polls `GET /health` every 30 s (3 retries, 10 s start
-period). The container is marked `healthy` once the endpoint returns 200.
+**Healthcheck** — the image defines a `HEALTHCHECK` (and Compose repeats it) that
+polls `GET /health` every 30 s (3 retries, 10 s start period). The container is
+marked `healthy` once the endpoint returns 200. The image is multi-stage and runs
+as a non-root `appuser` (UID 10001).
+
+Build and run without Compose:
+
+```bash
+docker build -t fastapi-starter-kit .
+docker run --rm -p 8000:8000 --env-file .env fastapi-starter-kit
+```
 
 ---
 
 ## Environment variables
 
-Copy `.env.example` to `.env` and adjust as needed. All variables have defaults
-so the app starts without a `.env` file.
+Copy `.env.example` to `.env` and adjust as needed. The app starts without a
+`.env` file; webhook secrets have no defaults, so the Clerk webhook stays
+disabled (503) until you set them.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -184,6 +194,8 @@ so the app starts without a `.env` file.
 | `L1_CACHE_MAXSIZE` | `4096` | In-process LRU entries for GET `/users/{id}` and `/items/{id}` |
 | `L1_CACHE_TTL_SECONDS` | `30` | L1 cache TTL |
 | `LOG_LEVEL` | `INFO` | Logging verbosity: `DEBUG` `INFO` `WARNING` `ERROR` |
+| `CLERK_WEBHOOK_SIGNING_SECRET` | _(unset)_ | Svix signing secret (`whsec_...`) for `POST /api/webhooks/clerk`. No default: the endpoint returns 503 until it is set |
+| `INTERNAL_SERVICE_SECRET` | _(unset)_ | Optional HMAC secret for internal `x-service-signature` webhook calls; that path is disabled while unset |
 
 ---
 

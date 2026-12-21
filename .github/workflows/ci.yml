@@ -2,27 +2,35 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
     branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
     name: Ruff lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Install ruff
-        run: pip install ruff==0.9.3
+      - name: Install ruff (version pinned in requirements.txt)
+        run: pip install "$(grep -E '^ruff==' requirements.txt)"
 
       - name: Lint (ruff check)
         run: ruff check . --output-format=github
@@ -33,9 +41,12 @@ jobs:
   test:
     name: Pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: lint
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -43,7 +54,7 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install --no-cache-dir -r requirements.txt
+        run: pip install -r requirements.txt
 
       - name: Run tests with coverage
         run: pytest --cov=. --cov-report=xml -v
@@ -56,11 +67,14 @@ jobs:
           retention-days: 7
 
   docker:
-    name: Docker build
+    name: Docker build + Trivy
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [lint, test]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -70,15 +84,34 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: fastapi-starter-kit:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-     - name: Run Trivy vulnerability scanner
-  uses: aquasecurity/trivy-action@v0.28.0
-  with:
-    image-ref: 'ghcr.io/${{ github.repository }}:${{ github.sha }}'
-    format: 'table'
-    exit-code: '1'
-    ignore-unfixed: true
-    vuln-type: 'os,library'
-    severity: 'CRITICAL,HIGH'
+      - name: Smoke test container
+        run: |
+          docker run -d --name app -p 8000:8000 fastapi-starter-kit:ci
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs app
+          exit 1
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: fastapi-starter-kit:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Remove smoke-test container
+        if: always()
+        run: |
+          if docker container inspect app >/dev/null 2>&1; then
+            docker rm -f app
+          fi
