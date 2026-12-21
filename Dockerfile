@@ -27,8 +27,9 @@ RUN groupadd --system --gid 10001 appuser \
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=appuser:appuser . .
-# /app/data holds the SQLite file (mounted as a volume in Compose)
-RUN mkdir -p /app/data && chown appuser:appuser /app/data
+# /app/data holds the SQLite file (mounted as a volume in Compose). /app itself
+# must be writable too: models.py defaults DATABASE_URL to sqlite:///./app.db.
+RUN mkdir -p /app/data && chown appuser:appuser /app /app/data
 
 USER appuser
 
