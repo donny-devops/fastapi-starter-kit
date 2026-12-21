@@ -14,12 +14,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
 
-CLERK_WEBHOOK_SIGNING_SECRET = os.environ.get(
-    "CLERK_WEBHOOK_SIGNING_SECRET", "whsec_test_secret_key_12345"
-)
-INTERNAL_SERVICE_SECRET = os.environ.get(
-    "INTERNAL_SERVICE_SECRET", "mesh_internal_secret_key_998877"
-)
+# No fallback values: a known default secret would let anyone forge webhook
+# events. When CLERK_WEBHOOK_SIGNING_SECRET is unset the endpoint fails closed,
+# and the internal-signature path is only enabled when INTERNAL_SERVICE_SECRET
+# is set.
+CLERK_WEBHOOK_SIGNING_SECRET = os.environ.get("CLERK_WEBHOOK_SIGNING_SECRET", "")
+INTERNAL_SERVICE_SECRET = os.environ.get("INTERNAL_SERVICE_SECRET", "")
 
 
 @router.post("/clerk", status_code=status.HTTP_200_OK)
@@ -52,6 +52,15 @@ async def clerk_webhook(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Missing Svix headers (svix-id, svix-timestamp, svix-signature)",
+            )
+
+        if not CLERK_WEBHOOK_SIGNING_SECRET:
+            logger.error(
+                "Clerk webhook rejected: CLERK_WEBHOOK_SIGNING_SECRET is unset"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Webhook signing secret is not configured",
             )
 
         try:
