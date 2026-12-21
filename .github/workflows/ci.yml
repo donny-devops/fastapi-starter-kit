@@ -108,3 +108,10 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
+
+      - name: Remove smoke-test container
+        if: always()
+        run: |
+          if docker container inspect app >/dev/null 2>&1; then
+            docker rm -f app
+          fi

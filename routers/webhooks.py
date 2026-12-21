@@ -6,7 +6,7 @@ import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
-from svix.webhooks import Webhook, WebhookVerificationError
+from svix.webhooks import Webhook
 
 from models import ClerkUser, get_session
 
@@ -73,7 +73,9 @@ async def clerk_webhook(
                     "svix-signature": svix_signature,
                 },
             )
-        except (WebhookVerificationError, Exception) as exc:
+        except Exception as exc:
+            # svix raises WebhookVerificationError for a bad/expired signature
+            # and other exceptions for a malformed secret; reject them all.
             logger.warning("Clerk webhook signature verification failed: %s", exc)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
