@@ -93,10 +93,14 @@ jobs:
         run: |
           docker run -d --name app -p 8000:8000 fastapi-starter-kit:ci
           for _ in $(seq 1 30); do
-            if curl -fsS http://localhost:8000/health; then exit 0; fi
+            if curl -fsS  then
+              docker rm -f app
+              exit 0
+            fi
             sleep 1
           done
           docker logs app
+          docker rm -f app
           exit 1
 
       - name: Run Trivy vulnerability scanner
