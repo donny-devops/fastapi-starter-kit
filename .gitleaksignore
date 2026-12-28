@@ -1,0 +1,5 @@
+# Former hardcoded fallback values in routers/webhooks.py, removed in this branch.
+# They remain in git history (commit ff925c3); they were never real credentials,
+# but any deployment that ran without these env vars set should set real secrets.
+ff925c3ba983ca59ca6904c3ce56c3b4a7c5903b:routers/webhooks.py:generic-api-key:18
+ff925c3ba983ca59ca6904c3ce56c3b4a7c5903b:routers/webhooks.py:generic-api-key:21
