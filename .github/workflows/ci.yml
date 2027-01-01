@@ -93,7 +93,7 @@ jobs:
         run: |
           docker run -d --name app -p 8000:8000 fastapi-starter-kit:ci
           for _ in $(seq 1 30); do
-            if curl -fsS  then
+            if curl -fsS http://127.0.0.1:8000/health; then
               docker rm -f app
               exit 0
             fi
